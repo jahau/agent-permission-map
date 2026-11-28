@@ -1,6 +1,6 @@
 # License review
 
-Reviewed 2026-11-18 for version 0.1.0.
+Reviewed 2026-11-18 for version 0.1.0, and again on 2026-11-28 for 0.2.0 (no dependency changes).
 
 ## Project license
 

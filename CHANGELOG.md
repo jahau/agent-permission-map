@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-28)
 
 - Baseline comparison: `--baseline <file>` compares the scan with a previous JSON report and
   classifies findings as new, resolved or unchanged, using stable identifiers built from rule,
