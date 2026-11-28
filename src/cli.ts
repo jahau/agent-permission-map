@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { BaselineError, compareWithBaseline, newAtOrAbove, readBaseline, type BaselineComparison, type BaselineReport } from "./baseline.js";
 import { renderHtml } from "./render/html.js";
 import { renderJson } from "./render/json.js";
 import { renderText } from "./render/text.js";
@@ -30,11 +31,16 @@ Options
   --force             Allow --out to replace an existing file
   --fail-on <sev>     Exit 1 if any finding is at or above: critical, high,
                       medium, low, info (default: never)
+  --baseline <file>   Compare with a previous JSON report: findings are
+                      classified as new, resolved or unchanged
+  --fail-on-new <sev> With --baseline: exit 1 only if a new (or escalated)
+                      finding is at or above this severity
   --max-findings <n>  Findings shown in text output (default 50)
   -h, --help          Show this help
   -v, --version       Show the version
 
-Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage or I/O error.
+Exit codes: 0 ok, 1 findings at or above --fail-on (or new findings at or
+above --fail-on-new), 2 usage, I/O or baseline error.
 Nothing is executed, no network connection is made, and only --out is written.
 `;
 
@@ -82,6 +88,8 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
         out: { type: "string" },
         force: { type: "boolean" },
         "fail-on": { type: "string" },
+        baseline: { type: "string" },
+        "fail-on-new": { type: "string" },
         "max-findings": { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
@@ -110,6 +118,9 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
     if (!["text", "json", "html"].includes(format)) throw new UsageError(`--format must be text, json or html`);
     const failOn = v["fail-on"];
     if (failOn !== undefined && !SEVERITIES.includes(failOn as Severity)) throw new UsageError(`--fail-on must be one of ${SEVERITIES.join(", ")}`);
+    const failOnNew = v["fail-on-new"];
+    if (failOnNew !== undefined && !SEVERITIES.includes(failOnNew as Severity)) throw new UsageError(`--fail-on-new must be one of ${SEVERITIES.join(", ")}`);
+    if (failOnNew !== undefined && v.baseline === undefined) throw new UsageError("--fail-on-new needs --baseline");
     let maxFindings = 50;
     if (v["max-findings"] !== undefined) {
       maxFindings = Number.parseInt(v["max-findings"], 10);
@@ -117,6 +128,13 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
     }
     if (v.project && v["no-project"]) throw new UsageError("--project and --no-project cannot be combined");
     if (v.home && v["no-user"]) throw new UsageError("--home and --no-user cannot be combined");
+
+    // Read the baseline first, so a malformed one fails before any scanning.
+    let baseline: BaselineReport | null = null;
+    if (v.baseline !== undefined) {
+      if (v.baseline === "") throw new UsageError("--baseline needs a file");
+      baseline = await readBaseline(path.resolve(io.cwd, v.baseline));
+    }
 
     let report: Report;
     if (command === "demo") {
@@ -140,20 +158,23 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
       report = await scan({ project, home, includeSystem: v.system ?? false, env });
     }
 
-    const output = format === "json" ? renderJson(report) : format === "html" ? renderHtml(report) : renderText(report, { maxFindings });
+    const comparison: BaselineComparison | null = baseline ? compareWithBaseline(report, baseline) : null;
+    const output =
+      format === "json" ? renderJson(report, comparison) : format === "html" ? renderHtml(report, comparison) : renderText(report, { maxFindings, baseline: comparison });
     if (v.out) {
       const outPath = path.resolve(io.cwd, v.out);
       await writeNew(outPath, output, v.force ?? false);
       io.stderr(`Wrote ${format} report to ${outPath}\n`);
-      if (format !== "text") io.stdout(renderText(report, { maxFindings: 0 }));
+      if (format !== "text") io.stdout(renderText(report, { maxFindings: 0, baseline: comparison }));
     } else {
       io.stdout(output);
     }
 
     if (failOn && report.findings.some((f) => severityAtLeast(f.severity, failOn as Severity))) return 1;
+    if (comparison && failOnNew && newAtOrAbove(comparison, failOnNew as Severity).length > 0) return 1;
     return 0;
   } catch (err) {
-    if (err instanceof UsageError) {
+    if (err instanceof UsageError || err instanceof BaselineError) {
       io.stderr(`error: ${err.message}\nRun with --help for usage.\n`);
       return 2;
     }
