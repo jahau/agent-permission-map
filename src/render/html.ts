@@ -1,3 +1,4 @@
+import { isEscalated, type BaselineComparison, type ComparedFinding } from "../baseline.js";
 import { SEVERITIES, type Agent, type Capability, type Report } from "../types.js";
 
 const AGENT_NAME: Record<Agent, string> = {
@@ -79,7 +80,7 @@ footer{margin-top:48px;color:var(--muted);font-size:13px}
  * Self-contained static HTML report: no scripts, no external resources, and a
  * Content-Security-Policy that forbids loading anything. All text is escaped.
  */
-export function renderHtml(report: Report): string {
+export function renderHtml(report: Report, baseline: BaselineComparison | null = null): string {
   const s = report.summary;
   const srcPath = new Map(report.sources.map((x) => [x.id, x.path]));
   const out: string[] = [];
@@ -105,6 +106,8 @@ export function renderHtml(report: Report): string {
   out.push(`<div class="card"><b>${s.mcpServers}</b><span>MCP servers</span></div>`);
   out.push(`<div class="card"><b>${s.hooks}</b><span>hooks</span></div>`);
   out.push("</div>");
+
+  if (baseline) out.push(...baselineSection(baseline));
 
   // Permission map
   out.push("<h2>Permission map</h2>");
@@ -215,4 +218,31 @@ export function renderHtml(report: Report): string {
   out.push('<footer>Static report. Explanations describe what each setting allows according to the agent\'s documentation; they are not proof of compromise. Review findings in context.</footer>');
   out.push("</main></body></html>");
   return out.join("\n") + "\n";
+}
+
+/** "Changes since baseline". All baseline text is escaped (never rendered as rich text). */
+function baselineSection(c: BaselineComparison): string[] {
+  const out: string[] = [];
+  const sum = c.summary;
+  out.push("<h2>Changes since baseline</h2>");
+  out.push(
+    `<p class="muted">Compared with a previous report from ${esc(c.baselineGenerator.name)} ${esc(c.baselineGenerator.version)}: <b>${sum.new}</b> new, <b>${sum.resolved}</b> resolved, <b>${sum.unchanged}</b> unchanged${sum.escalated > 0 ? ` (${sum.escalated} with higher severity)` : ""}. Findings are matched by rule, agent, file and subject.</p>`,
+  );
+  const table = (title: string, list: ComparedFinding[], severity: (f: ComparedFinding) => string) => {
+    if (list.length === 0) return;
+    out.push(`<h3>${esc(title)}</h3>`);
+    out.push('<div class="tablewrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Subject</th><th>File</th><th>ID</th></tr></thead><tbody>');
+    for (const f of list) {
+      out.push(
+        `<tr><td>${severity(f)}</td><td>${esc(f.title)}</td><td><code>${esc(f.subject)}</code></td><td>${esc(AGENT_NAME[f.agent])} · <code>${esc(f.sourcePath)}</code></td><td><code>${esc(f.fingerprint)}</code></td></tr>`,
+      );
+    }
+    out.push("</tbody></table></div>");
+  };
+  const sev = (f: ComparedFinding) => `<span class="sev ${f.severity}">${f.severity}</span>`;
+  table("New", c.new, sev);
+  table("Higher severity", c.unchanged.filter(isEscalated), (f) => `${sev(f)} <span class="muted">was ${esc(f.baselineSeverity ?? "")}</span>`);
+  table("Resolved", c.resolved, sev);
+  if (sum.new === 0 && sum.resolved === 0 && sum.escalated === 0) out.push('<p class="empty">No new, resolved or escalated findings.</p>');
+  return out;
 }
