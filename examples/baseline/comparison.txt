@@ -1,4 +1,4 @@
-agent-permission-map 0.1.0
+agent-permission-map 0.2.0
 
 Scanned 14 files for claude-code, claude-desktop, codex, cursor, gemini-cli, vscode, windsurf (25 locations checked).
 28 permission rules, 14 MCP servers, 2 hooks.
