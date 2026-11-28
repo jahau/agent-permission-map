@@ -1,6 +1,6 @@
 {
   "name": "agent-permission-map",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only, offline inventory of AI coding agent permissions and MCP server configuration, with risk explanations and JSON/HTML reports.",
   "license": "Apache-2.0",
   "type": "module",
