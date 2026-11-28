@@ -17,3 +17,13 @@ for (const [format, file] of [["json", "demo-report.json"], ["html", "demo-repor
   await fs.writeFile(path.join(outDir, file), stdout);
   console.log(`wrote examples/${file}`);
 }
+
+// Baseline comparison against the synthetic previous report (see make-baseline-example.mjs).
+const baseline = path.join("examples", "baseline", "previous-report.json");
+for (const [format, file] of [["json", "comparison.json"], ["text", "comparison.txt"]]) {
+  let stdout = "";
+  const code = await main(["demo", "--baseline", baseline, "--format", format], { stdout: (s) => (stdout += s), stderr: (s) => process.stderr.write(s), cwd: repo });
+  if (code !== 0) throw new Error(`demo --baseline --format ${format} exited ${code}`);
+  await fs.writeFile(path.join(outDir, "baseline", file), stdout);
+  console.log(`wrote examples/baseline/${file}`);
+}
