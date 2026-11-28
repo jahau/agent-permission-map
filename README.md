@@ -92,8 +92,10 @@ never replaces an existing file unless you add `--force`.
 | `--format text\|json\|html` | Terminal summary (default), machine-readable JSON, or a self-contained static HTML page. |
 | `--out <file>` | Write the report to a new file. |
 | `--fail-on <severity>` | Exit 1 if any finding is at or above `critical`, `high`, `medium`, `low` or `info`. |
+| `--baseline <file>` | Compare with a previous `--format json` report: findings are classified as new, resolved or unchanged. See [Baseline comparison](#baseline-comparison). |
+| `--fail-on-new <severity>` | With `--baseline`: exit 1 only if a *new* (or escalated) finding is at or above the severity. |
 
-Exit codes: `0` success, `1` findings at or above `--fail-on`, `2` usage or I/O error.
+Exit codes: `0` success, `1` findings at or above `--fail-on` (or new findings at or above `--fail-on-new`), `2` usage, I/O or baseline error. Without `--baseline`, output and exit codes are exactly as before.
 
 ### In CI
 
@@ -102,6 +104,44 @@ Check the agent configuration committed to a repository, without reading anyone'
 ```yaml
 - run: npx --yes github:jahau/agent-permission-map --no-user --fail-on high
 ```
+
+### Baseline comparison
+
+A team with known, accepted findings can make CI fail only on what is new. Save a report once,
+commit it, and compare later scans against it:
+
+```sh
+agent-permission-map --no-user --format json --out .agent-permissions-baseline.json
+agent-permission-map --no-user --baseline .agent-permissions-baseline.json --fail-on-new high
+```
+
+```yaml
+# least privilege: the scan only reads the checkout
+permissions:
+  contents: read
+steps:
+  - uses: actions/checkout@<pinned-sha>
+    with:
+      persist-credentials: false
+  - run: npx --yes github:jahau/agent-permission-map --no-user --baseline .agent-permissions-baseline.json --fail-on-new high
+```
+
+Each finding gets a stable identifier from its rule, agent, the file's display path (`./...` or
+`~/...`) and its subject. Source ids such as `S03`, the order of findings and titles do not matter,
+so adding an unrelated file or rewording a rule does not create noise.
+
+- **new**: in the current scan, not in the baseline.
+- **resolved**: in the baseline, not in the current scan.
+- **unchanged**: in both. If the severity differs, the baseline severity is recorded; a finding
+  whose severity *increased* counts as new for `--fail-on-new`.
+
+The text report adds a "Compared with baseline" section (new, escalated and resolved findings),
+the HTML report a "Changes since baseline" section, and the JSON report a `baseline` member with
+`summary`, `new`, `resolved` and `unchanged` lists. A changed subject or file is reported as one
+resolved and one new finding. The baseline must be a `schemaVersion: 1` report from this tool
+(any 0.1.x report works); malformed, oversized (over 16 MiB) or foreign files are rejected with
+exit code 2. Text from the baseline is redacted and escaped like the tool's own output. Example:
+[examples/baseline](examples/baseline).
 
 ## What it reads
 

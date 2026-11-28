@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Baseline comparison: `--baseline <file>` compares the scan with a previous JSON report and
+  classifies findings as new, resolved or unchanged, using stable identifiers built from rule,
+  agent, file path and subject (independent of source ids and order). Severity changes are
+  recorded; increases count as new.
+- `--fail-on-new <severity>` fails only on new or escalated findings at or above the severity.
+- Baselines are validated (`schemaVersion: 1`, generator, field types, source references, 16 MiB
+  limit) and their text is redacted and escaped before output.
+- Text, HTML and JSON output gain a comparison section only when `--baseline` is used; without it
+  output and exit codes are unchanged.
+- Example: `examples/baseline/` (synthetic previous report and comparison outputs).
+
 ## 0.1.0 (2026-11-18)
 
 First public release.
