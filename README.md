@@ -1,5 +1,9 @@
 # agent-permission-map
 
+[![CI](https://github.com/jahau/agent-permission-map/actions/workflows/ci.yml/badge.svg)](https://github.com/jahau/agent-permission-map/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jahau/agent-permission-map)](https://github.com/jahau/agent-permission-map/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **See what your AI coding agents may do without asking, across every tool you use, in one report.**
 
 Claude Code, Codex, Cursor, Gemini CLI, VS Code and Claude Desktop each keep permission rules,
